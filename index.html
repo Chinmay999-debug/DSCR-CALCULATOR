@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DSCR Calculator (Standalone)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load React, ReactDOM, and Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- REMOVED: Lucide Icons script, using inline SVG now for stability -->
+
+    <style>
+        /* Define a custom font for a professional look */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom styles for the input to match the financial data look */
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body>
+    <div id="root">
+        <!-- React application will be rendered here -->
+    </div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+        
+        // --- Inline SVG definitions (only non-currency icons remain visual) ---
+
+        // Currency Icon: Now returns an empty, invisible element to maintain component structure 
+        // but visually remove the symbol from the input field.
+        const CurrencyIcon = ({ className }) => (<span className={className}></span>); 
+        
+        // Briefcase Icon (for Cash Accruals)
+        const BriefcaseIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+            </svg>
+        );
+
+        // MinusCircle Icon (for Obligations)
+        const MinusCircleIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="8" y1="12" x2="16" y2="12"></line>
+            </svg>
+        );
+
+        // RefreshCcw Icon (for Totals)
+        const RefreshCcwIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d="M21 12A9 9 0 0 0 6.19 6.19M2.11 9h4a1 1 0 0 1 1 1v4"></path>
+                <path d="M3 12a9 9 0 0 0 14.81 5.81M21.89 15h-4a1 1 0 0 1-1-1v-4"></path>
+            </svg>
+        );
+
+        // --- Helper functions remain the same ---
+
+        // Helper function to format currency (INR)
+        const formatCurrency = (value) => {
+            // Retaining Rupee symbol in the final display value
+            return new Intl.NumberFormat('en-IN', {
+                style: 'currency',
+                currency: 'INR',
+                maximumFractionDigits: 0,
+            }).format(value);
+        };
+
+        // Helper function to format DSCR ratio
+        const formatDscr = (value) => {
+            // Check for NaN or Infinity before formatting
+            if (isNaN(value) || !isFinite(value)) {
+                // Matches the #DIV/0! behavior shown in the Excel screenshot when Obligations are zero
+                return '#DIV/0!'; 
+            }
+            return new Intl.NumberFormat('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+            }).format(value);
+        };
+
+        // Input component for reuse
+        const InputField = ({ label, value, setter, type = 'number', icon: Icon, isCurrency = true, subtext = '' }) => {
+            
+            // Determine padding based on whether an icon is used (CurrencyIcon now returns an empty element)
+            const paddingClass = Icon === CurrencyIcon ? 'pl-4' : 'pl-10'; // Keep pl-10 for other icons, use pl-4 when currency symbol is removed.
+
+            return (
+                <div className="flex flex-col space-y-1">
+                    <label htmlFor={label.replace(/\s/g, '')} className="text-sm font-medium text-gray-700">
+                        {label}
+                    </label>
+                    <div className="relative rounded-lg shadow-sm">
+                        {/* Only display the icon placeholder div if the Icon prop is not the CurrencyIcon */}
+                        {Icon !== CurrencyIcon && Icon && (
+                            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                                {React.createElement(Icon, { className: "h-5 w-5 text-gray-400", "aria-hidden": "true" })}
+                            </div>
+                        )}
+                        <input
+                            type={type}
+                            id={label.replace(/\s/g, '')}
+                            value={value}
+                            onChange={(e) => {
+                                let val = type === 'number' ? parseFloat(e.target.value || 0) : e.target.value;
+                                // Prevent negative values for financial inputs
+                                if (type === 'number' && isCurrency) {
+                                    val = Math.max(0, val);
+                                }
+                                setter(val);
+                            }}
+                            className={`block w-full rounded-lg border-gray-300 py-3 ${paddingClass} pr-4 text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm sm:leading-6 transition duration-150 ease-in-out ${
+                                type === 'number' ? 'text-right' : ''
+                            }`}
+                            placeholder={label}
+                        />
+                    </div>
+                    {/* Dynamic Subtext/Remark from Excel */}
+                    {subtext && (
+                        <p className="text-xs text-indigo-500 bg-indigo-50/50 p-2 rounded">
+                            {subtext}
+                        </p>
+                    )}
+                    {/* Currency formatting hint */}
+                    {isCurrency && (
+                        <p className="text-xs text-gray-500 text-right">
+                            Current Value: {formatCurrency(value)}
+                        </p>
+                    )}
+                </div>
+            );
+        };
+
+        // Main App component
+        const App = () => {
+            // --- State for input fields (Mirroring Excel Structure) ---
+            // CASH ACCRUALS (Numerator Components)
+            const [pat, setPat] = useState(120000); // PAT (from P&L after tax deduction)
+            const [depreciation, setDepreciation] = useState(15000); // Depreciation (from P&L)
+            const [partnerInterest, setPartnerInterest] = useState(5000); // Interest on Partners' capital (from P&L)
+            const [partnerSalaries, setPartnerSalaries] = useState(10000); // Salaries to Partners/Directors Remuneration (from P&L)
+            const [loanInterestAccruals, setLoanInterestAccruals] = useState(15000); // Interest paid on all loans (from P&L) - Used for adding back
+
+            // OBLIGATIONS (Denominator Components)
+            const [retailObligations, setRetailObligations] = useState(15000); // All retail obligations (Sum of EMIs)
+            const [proposedHDFCEmi, setProposedHDFCEmi] = useState(10000); // Proposed HDFC EMI
+            const [outstandingTermLoans, setOutstandingTermLoans] = useState(25000); // Outstanding of Term Loans (from B/S) - Treated as an annual payment component
+            const [outstandingUnsecuredLoans, setOutstandingUnsecuredLoans] = useState(5000); // Outstanding of External Unsecured Loans (from B/S) - Treated as an annual payment component
+            const [loanInterestObligations, setLoanInterestObligations] = useState(15000); // Interest paid on all loans (from P&L) - Used in Denominator
+
+            // Memoized calculation for performance
+            const { totalCashAccruals, totalObligations, dscrValue, dscrStatus, statusColor } = useMemo(() => {
+                // 1. Calculate CASH ACCRUALS (Numerator)
+                const totalCashAccruals =
+                    pat +
+                    depreciation +
+                    partnerInterest +
+                    partnerSalaries +
+                    loanInterestAccruals;
+
+                // 2. Calculate OBLIGATIONS (Denominator)
+                const totalObligations =
+                    retailObligations +
+                    proposedHDFCEmi +
+                    outstandingTermLoans +
+                    outstandingUnsecuredLoans +
+                    loanInterestObligations;
+
+                let dscrValue = 0;
+                if (totalObligations > 0) {
+                    dscrValue = totalCashAccruals / totalObligations;
+                }
+
+                let status = 'Calculating...';
+                let color = 'bg-gray-400';
+
+                if (totalObligations === 0) {
+                    status = 'Obligations Zero';
+                    color = 'bg-blue-500';
+                } else if (dscrValue >= 1.0) {
+                    status = 'Adequate Coverage (DSCR >= 1.0)';
+                    color = 'bg-green-600';
+                } else {
+                    status = 'Insufficient Coverage (DSCR < 1.0)';
+                    color = 'bg-red-600';
+                }
+
+                return {
+                    totalCashAccruals,
+                    totalObligations,
+                    dscrValue,
+                    dscrStatus: status,
+                    statusColor: color,
+                };
+            }, [
+                pat, depreciation, partnerInterest, partnerSalaries, loanInterestAccruals,
+                retailObligations, proposedHDFCEmi, outstandingTermLoans, outstandingUnsecuredLoans, loanInterestObligations,
+            ]);
+
+            return (
+                <div className="min-h-screen bg-gray-50 p-4 md:p-8 font-inter">
+                    <div className="mx-auto max-w-6xl">
+                        <header className="mb-8">
+                            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight text-center">
+                                Debt Service Coverage Ratio (DSCR) Calculator
+                            </h1>
+                            <p className="mt-2 text-lg text-gray-500 text-center">
+                                Custom Model: Cash Accruals / Obligations. (Matches your Excel structure)
+                            </p>
+                        </header>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            {/* Input Section (Left & Center Columns merged) */}
+                            <div className="lg:col-span-2 space-y-6">
+                                <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-100">
+                                    <h2 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2 flex items-center">
+                                        {React.createElement(BriefcaseIcon, { className: "w-5 h-5 mr-2 text-green-600" })}
+                                        CASH ACCRUALS (Numerator)
+                                    </h2>
+                                    <p className="text-sm text-gray-500 mb-4">
+                                        These components are added back to determine the available cash flow.
+                                    </p>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <InputField
+                                            label="PAT (Net Profit after Tax deduction)"
+                                            value={pat}
+                                            setter={setPat}
+                                            icon={CurrencyIcon}
+                                            subtext="Income tax to be deducted from Net Profit if not already done so"
+                                        />
+                                        <InputField
+                                            label="Depreciation (from P&L)"
+                                            value={depreciation}
+                                            setter={setDepreciation}
+                                            icon={CurrencyIcon}
+                                            subtext="100% depreciation to be taken"
+                                        />
+                                        <InputField
+                                            label="Interest on Partners' capital (from P&L)"
+                                            value={partnerInterest}
+                                            setter={setPartnerInterest}
+                                            icon={CurrencyIcon}
+                                            subtext="Applicable only for Partnership firm"
+                                        />
+                                        <InputField
+                                            label="Salaries to Partners/Directors Remuneration (from P&L)"
+                                            value={partnerSalaries}
+                                            setter={setPartnerSalaries}
+                                            icon={CurrencyIcon}
+                                            subtext="Not applicable for Proprietorships"
+                                        />
+                                        <InputField
+                                            label="Interest paid on all loans (from P&L)"
+                                            value={loanInterestAccruals}
+                                            setter={setLoanInterestAccruals}
+                                            icon={CurrencyIcon}
+                                            subtext="This is added back to Cash Accruals"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-100">
+                                    <h2 className="text-xl font-bold text-gray-800 mb-4 border-b pb-2 flex items-center">
+                                        {React.createElement(MinusCircleIcon, { className: "w-5 h-5 mr-2 text-red-600" })}
+                                        OBLIGATIONS (Denominator)
+                                    </h2>
+                                    <p className="text-sm text-gray-500 mb-4">
+                                        These are the total annual payment obligations used to service the debt.
+                                    </p>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <InputField
+                                            label="All retail obligations (Sum of EMIs)"
+                                            value={retailObligations}
+                                            setter={setRetailObligations}
+                                            icon={CurrencyIcon}
+                                            subtext="Housing loan, Auto loan, Personal Loan, Consumer Durable Loan, etc"
+                                        />
+                                        <InputField
+                                            label="Proposed HDFC EMI"
+                                            value={proposedHDFCEmi}
+                                            setter={setProposedHDFCEmi}
+                                            icon={CurrencyIcon}
+                                            subtext="To be taken from loan eligibility calculation / EMI for loan considered"
+                                        />
+                                        <InputField
+                                            label="Outstanding of Term Loans (from B/S)"
+                                            value={outstandingTermLoans}
+                                            setter={setOutstandingTermLoans}
+                                            icon={CurrencyIcon}
+                                            subtext="All other term loans other than covered under retail obligations (Treated as Annual Payment)"
+                                        />
+                                        <InputField
+                                            label="Outstanding of External Unsecured Loans (from B/S)"
+                                            value={outstandingUnsecuredLoans}
+                                            setter={setOutstandingUnsecuredLoans}
+                                            icon={CurrencyIcon}
+                                            subtext="All unsecured loans other than from family & relatives or promoters (Treated as Annual Payment)"
+                                        />
+                                        <InputField
+                                            label="Interest paid on all loans (from P&L)"
+                                            value={loanInterestObligations}
+                                            setter={setLoanInterestObligations}
+                                            icon={CurrencyIcon}
+                                            subtext="Used in the Total Obligations Denominator (Note: This is separate from the Accruals field)"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Results and Summary (Right Column) */}
+                            <div className="lg:col-span-1 space-y-6">
+                                {/* DSCR Result */}
+                                <div className="bg-indigo-600 text-white p-6 rounded-xl shadow-xl">
+                                    <h2 className="text-2xl font-bold mb-4">Final DSCR</h2>
+                                    <div className="text-6xl font-extrabold mb-4">
+                                        {formatDscr(dscrValue)}
+                                    </div>
+                                    <p className="text-indigo-200">
+                                        CASH ACCRUALS / TOTAL OBLIGATIONS
+                                    </p>
+                                </div>
+
+                                {/* Key Calculations Summary */}
+                                <div className="bg-white p-6 rounded-xl shadow-lg border border-gray-100 space-y-4">
+                                    <h2 className="text-xl font-semibold text-gray-800 mb-4 border-b pb-2 flex items-center">
+                                        {React.createElement(RefreshCcwIcon, { className: "w-5 h-5 mr-2 text-indigo-600" })}
+                                        Key Totals
+                                    </h2>
+
+                                    <div className="flex justify-between items-center py-2 border-b">
+                                        <span className="text-gray-600 font-medium">Total CASH ACCRUALS:</span>
+                                        <span className="text-green-600 font-semibold">{formatCurrency(totalCashAccruals)}</span>
+                                    </div>
+
+                                    <div className="flex justify-between items-center py-2 border-b">
+                                        <span className="text-gray-600 font-medium">Total OBLIGATIONS:</span>
+                                        <span className="text-red-600 font-semibold">{formatCurrency(totalObligations)}</span>
+                                    </div>
+
+                                    <div className="pt-4">
+                                        <p className="text-gray-600 font-medium mb-2">Analysis Status:</p>
+                                        <div className={`text-center font-bold py-2 px-4 rounded-full text-white ${statusColor}`}>
+                                            {dscrStatus}
+                                        </div>
+                                    </div>
+
+                                    {/* Actionable insight based on result */}
+                                    <div className="text-sm pt-4 border-t mt-4 border-dashed">
+                                        {dscrValue < 1.0 && totalObligations > 0 ? (
+                                            <p className="text-red-700">
+                                                **Insufficient Cash Flow:** The DSCR is below 1.0, meaning current cash accruals cannot fully cover the debt obligations.
+                                            </p>
+                                        ) : dscrValue >= 1.0 ? (
+                                            <p className="text-green-700">
+                                                The DSCR is 1.0 or greater. The cash flow is adequate to cover the debt service.
+                                            </p>
+                                        ) : (
+                                            <p className="text-gray-700">
+                                                Enter your financial inputs to calculate the Debt Service Coverage Ratio.
+                                            </p>
+                                        )}
+                                        {totalObligations === 0 && (
+                                            <p className="text-blue-700 mt-2">
+                                                Note: Total Obligations is zero, resulting in a `#DIV/0!` outcome.
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // Render the application to the root element
+        const rootElement = document.getElementById('root');
+        ReactDOM.createRoot(rootElement).render(<App />);
+    </script>
+</body>
+</html>
